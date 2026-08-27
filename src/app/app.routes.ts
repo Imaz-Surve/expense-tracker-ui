@@ -31,5 +31,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/statements/statements.component').then(m => m.StatementsComponent),
     canActivate: [authGuard],
   },
+  {
+    path: 'categories',
+    loadComponent: () => import('./pages/categories/categories.component').then(m => m.CategoriesComponent),
+    canActivate: [authGuard],
+  },
   { path: '**', redirectTo: 'dashboard' },
 ];

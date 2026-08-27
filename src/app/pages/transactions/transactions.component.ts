@@ -1,19 +1,15 @@
 import {
-  Component, OnInit, OnDestroy, AfterViewInit,
+  Component, OnInit, OnDestroy,
   ViewChild, ElementRef, signal,
 } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
 import { TransactionService } from '../../services/transaction.service';
-import { TransactionResponse, Category, CATEGORY_LABELS, CATEGORY_COLORS } from '../../models/models';
+import { CategoryService } from '../../services/category.service';
+import { Category, TransactionResponse, categoryColor, categoryLabel } from '../../models/models';
 
 Chart.register(...registerables);
-
-const CATEGORIES: Category[] = [
-  'FOOD_AND_DINING','TRANSPORT','SHOPPING','UTILITIES',
-  'HEALTH','ENTERTAINMENT','TRAVEL','EDUCATION','GROCERIES','OTHER',
-];
 
 @Component({
   selector: 'app-transactions',
@@ -41,10 +37,10 @@ const CATEGORIES: Category[] = [
           </div>
           <div class="form-group" style="margin:0">
             <label>Category</label>
-            <select class="form-control" [(ngModel)]="category" (change)="load()">
-              <option value="">All Categories</option>
-              @for (cat of categories; track cat) {
-                <option [value]="cat">{{ getCatLabel(cat) }}</option>
+            <select class="form-control" [(ngModel)]="categoryId" (change)="load()">
+              <option [ngValue]="null">All Categories</option>
+              @for (c of categories(); track c.id) {
+                <option [ngValue]="c.id">{{ c.icon }} {{ c.name }}</option>
               }
             </select>
           </div>
@@ -99,12 +95,19 @@ const CATEGORIES: Category[] = [
                 @for (tx of paginated(); track tx.id) {
                   <tr>
                     <td style="white-space:nowrap">{{ tx.transactionDate | date:'dd MMM yy' }}</td>
-                    <td class="desc-cell">{{ tx.description }}</td>
+                    <td class="desc-cell" [title]="tx.description">{{ tx.description }}</td>
                     <td>{{ tx.merchantName || '—' }}</td>
                     <td>
-                      <span class="badge" [ngClass]="getCatClass(tx.category)">
-                        {{ getCatLabel(tx.category) }}
-                      </span>
+                      <select class="cat-inline"
+                        [style.background]="catBg(tx.category)"
+                        [style.color]="catFg(tx.category)"
+                        [ngModel]="tx.category?.id ?? null"
+                        (ngModelChange)="onCategoryChange(tx, $event)">
+                        <option [ngValue]="null">— none —</option>
+                        @for (c of categories(); track c.id) {
+                          <option [ngValue]="c.id">{{ c.icon }} {{ c.name }}</option>
+                        }
+                      </select>
                     </td>
                     <td>
                       <span class="badge" [ngClass]="tx.statementType === 'BANK' ? 'type-bank' : 'type-cc'">
@@ -162,10 +165,25 @@ const CATEGORIES: Category[] = [
     }
 
     .desc-cell {
-      max-width: 200px;
+      max-width: 220px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .cat-inline {
+      border: none;
+      border-radius: 12px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 200px;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      &:focus { outline: 2px solid var(--primary); }
+      option { color: #0f172a; background: white; }
     }
 
     .type-bank { background: #dbeafe; color: #1e40af; }
@@ -187,13 +205,13 @@ export class TransactionsComponent implements OnInit, OnDestroy {
 
   transactions = signal<TransactionResponse[]>([]);
   filtered = signal<TransactionResponse[]>([]);
+  categories = signal<Category[]>([]);
   loading = signal(true);
   error = signal('');
 
-  categories = CATEGORIES;
   from = '';
   to = '';
-  category = '';
+  categoryId: number | null = null;
   search = '';
 
   page = 1;
@@ -202,9 +220,12 @@ export class TransactionsComponent implements OnInit, OnDestroy {
 
   private barChart?: Chart;
 
-  constructor(private svc: TransactionService) {}
+  constructor(private svc: TransactionService, private categoryService: CategoryService) {}
 
-  ngOnInit() { this.load(); }
+  ngOnInit() {
+    this.categoryService.list().subscribe(cs => this.categories.set(cs));
+    this.load();
+  }
   ngOnDestroy() { this.barChart?.destroy(); }
 
   load() {
@@ -214,7 +235,7 @@ export class TransactionsComponent implements OnInit, OnDestroy {
     this.svc.getTransactions({
       from: this.from || undefined,
       to: this.to || undefined,
-      category: this.category as Category || undefined,
+      categoryId: this.categoryId ?? undefined,
     }).subscribe({
       next: (data) => {
         this.transactions.set(data);
@@ -242,7 +263,7 @@ export class TransactionsComponent implements OnInit, OnDestroy {
   }
 
   clearFilters() {
-    this.from = ''; this.to = ''; this.category = ''; this.search = '';
+    this.from = ''; this.to = ''; this.categoryId = null; this.search = '';
     this.load();
   }
 
@@ -263,26 +284,48 @@ export class TransactionsComponent implements OnInit, OnDestroy {
     return range;
   }
 
+  onCategoryChange(tx: TransactionResponse, categoryId: number | null) {
+    this.svc.updateTransactionCategory(tx.id, categoryId).subscribe({
+      next: (updated) => {
+        this.transactions.update(list => list.map(t => t.id === updated.id ? updated : t));
+        this.applySearch();
+      },
+      error: (err) => this.error.set(err?.error?.message ?? 'Failed to update category.'),
+    });
+  }
+
+  catBg(c: Category | null): string {
+    return c ? c.color + '22' : '#f1f5f9';
+  }
+  catFg(c: Category | null): string {
+    return c ? c.color : '#64748b';
+  }
+
   private buildBarChart() {
     if (!this.barRef) return;
     const txns = this.filtered();
     if (txns.length === 0) return;
 
-    const map: Record<string, number> = {};
+    const map = new Map<number, { total: number; label: string; color: string }>();
     txns.filter(t => t.isDebit).forEach(t => {
-      map[t.category] = (map[t.category] ?? 0) + Number(t.amount);
+      const key = t.category?.id ?? -1;
+      const label = categoryLabel(t.category);
+      const color = categoryColor(t.category);
+      const entry = map.get(key);
+      if (entry) entry.total += Number(t.amount);
+      else map.set(key, { total: Number(t.amount), label, color });
     });
-    const entries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+    const entries = [...map.values()].sort((a, b) => b.total - a.total);
 
     this.barChart?.destroy();
     this.barChart = new Chart(this.barRef.nativeElement, {
       type: 'bar',
       data: {
-        labels: entries.map(([cat]) => CATEGORY_LABELS[cat] ?? cat),
+        labels: entries.map(e => e.label),
         datasets: [{
           label: 'Spending (₹)',
-          data: entries.map(([, v]) => v),
-          backgroundColor: CATEGORY_COLORS.slice(0, entries.length),
+          data: entries.map(e => e.total),
+          backgroundColor: entries.map(e => e.color),
           borderRadius: 6,
           borderSkipped: false,
         }],
@@ -303,16 +346,5 @@ export class TransactionsComponent implements OnInit, OnDestroy {
         },
       },
     });
-  }
-
-  getCatLabel(cat: string) { return CATEGORY_LABELS[cat] ?? cat; }
-
-  getCatClass(cat: string): string {
-    const map: Record<string, string> = {
-      FOOD_AND_DINING: 'cat-food', TRANSPORT: 'cat-transport', SHOPPING: 'cat-shopping',
-      UTILITIES: 'cat-utilities', HEALTH: 'cat-health', ENTERTAINMENT: 'cat-entertainment',
-      TRAVEL: 'cat-travel', EDUCATION: 'cat-education', GROCERIES: 'cat-groceries', OTHER: 'cat-other',
-    };
-    return map[cat] ?? 'cat-other';
   }
 }

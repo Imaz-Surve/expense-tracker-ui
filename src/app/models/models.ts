@@ -5,13 +5,32 @@ export interface AuthResponse {
   userId: number;
 }
 
+// ── Category ────────────────────────────────────────────────────────────────
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  color: string;
+  icon: string;
+  isSystem: boolean;
+  keywords?: string[];
+}
+
+export interface CategoryRequest {
+  name: string;
+  color?: string;
+  icon?: string;
+  keywords?: string[];
+}
+
+// ── Transactions ────────────────────────────────────────────────────────────
 export interface TransactionResponse {
   id: number;
   description: string;
   merchantName: string;
   amount: number;
   transactionDate: string;
-  category: Category;
+  category: Category | null;
   statementType: StatementType;
   isDebit: boolean;
   createdAt: string;
@@ -55,48 +74,50 @@ export interface UploadResponse {
   message: string;
 }
 
-export type Category =
-  | 'FOOD_AND_DINING'
-  | 'TRANSPORT'
-  | 'SHOPPING'
-  | 'UTILITIES'
-  | 'HEALTH'
-  | 'ENTERTAINMENT'
-  | 'TRAVEL'
-  | 'EDUCATION'
-  | 'GROCERIES'
-  | 'OTHER';
-
 export type StatementType = 'BANK' | 'CREDIT_CARD';
 
-export const CATEGORY_LABELS: Record<string, string> = {
-  FOOD_AND_DINING: 'Food & Dining',
-  TRANSPORT: 'Transport',
-  SHOPPING: 'Shopping',
-  UTILITIES: 'Utilities',
-  HEALTH: 'Health',
-  ENTERTAINMENT: 'Entertainment',
-  TRAVEL: 'Travel',
-  EDUCATION: 'Education',
-  GROCERIES: 'Groceries',
-  OTHER: 'Other',
-};
+// ── Parse / Save flow ───────────────────────────────────────────────────────
+export interface ParsedTransactionDto {
+  description: string;
+  merchantName: string;
+  amount: number;
+  transactionDate: string;
+  isDebit: boolean;
+  suggestedCategoryId: number | null;
+}
 
-export const CATEGORY_CSS: Record<string, string> = {
-  FOOD_AND_DINING: 'cat-food',
-  TRANSPORT: 'cat-transport',
-  SHOPPING: 'cat-shopping',
-  UTILITIES: 'cat-utilities',
-  HEALTH: 'cat-health',
-  ENTERTAINMENT: 'cat-entertainment',
-  TRAVEL: 'cat-travel',
-  EDUCATION: 'cat-education',
-  GROCERIES: 'cat-groceries',
-  OTHER: 'cat-other',
-};
+export interface ParseResponse {
+  fileName: string;
+  statementType: StatementType;
+  monthYear: string | null;
+  parsed: ParsedTransactionDto[];
+}
 
-export const CATEGORY_COLORS: string[] = [
-  '#f59e0b', '#3b82f6', '#ec4899', '#8b5cf6',
-  '#10b981', '#f97316', '#06b6d4', '#64748b',
-  '#22c55e', '#94a3b8',
-];
+export interface SaveTransactionItem {
+  description: string;
+  merchantName: string;
+  amount: number;
+  transactionDate: string;
+  isDebit: boolean;
+  categoryId: number | null;
+}
+
+export interface SaveStatementRequest {
+  fileName: string;
+  statementType: StatementType;
+  monthYear: string | null;
+  transactions: SaveTransactionItem[];
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+export function categoryLabel(c: Category | null | undefined): string {
+  return c?.name ?? 'Uncategorized';
+}
+
+export function categoryColor(c: Category | null | undefined): string {
+  return c?.color ?? '#94a3b8';
+}
+
+export function categoryIcon(c: Category | null | undefined): string {
+  return c?.icon ?? '📦';
+}

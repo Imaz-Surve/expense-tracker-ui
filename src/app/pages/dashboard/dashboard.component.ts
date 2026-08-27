@@ -6,8 +6,10 @@ import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Chart, registerables } from 'chart.js';
 import { TransactionService } from '../../services/transaction.service';
-import { DashboardResponse } from '../../models/models';
-import { CATEGORY_LABELS, CATEGORY_COLORS } from '../../models/models';
+import {
+  DashboardResponse, Category,
+  categoryColor, categoryIcon, categoryLabel,
+} from '../../models/models';
 
 Chart.register(...registerables);
 
@@ -17,15 +19,12 @@ Chart.register(...registerables);
   imports: [CommonModule, CurrencyPipe, DatePipe, RouterLink],
   template: `
     <div class="page-container page-enter">
-      <!-- Header -->
       <div class="page-header">
         <div>
           <h2>Dashboard</h2>
           <p class="page-sub">Your financial overview at a glance</p>
         </div>
-        <a routerLink="/upload" class="btn btn-primary">
-          ⬆️ Upload Statement
-        </a>
+        <a routerLink="/upload" class="btn btn-primary">⬆️ Upload Statement</a>
       </div>
 
       @if (loading()) {
@@ -77,21 +76,14 @@ Chart.register(...registerables);
 
         <!-- Charts Row -->
         <div class="grid-2" style="margin-bottom:24px">
-          <!-- Doughnut -->
           <div class="card">
-            <div class="card-header">
-              <h3>Spending by Category</h3>
-            </div>
+            <div class="card-header"><h3>Spending by Category</h3></div>
             <div class="chart-wrap" style="height:280px;position:relative">
               <canvas #doughnutCanvas></canvas>
             </div>
           </div>
-
-          <!-- Monthly Trend -->
           <div class="card">
-            <div class="card-header">
-              <h3>Monthly Spending Trend</h3>
-            </div>
+            <div class="card-header"><h3>Monthly Spending Trend</h3></div>
             <div class="chart-wrap" style="height:280px;position:relative">
               <canvas #lineCanvas></canvas>
             </div>
@@ -100,7 +92,6 @@ Chart.register(...registerables);
 
         <!-- Category Breakdown Table + Recent Transactions -->
         <div class="grid-2">
-          <!-- Category Breakdown -->
           <div class="card">
             <div class="card-header"><h3>Category Breakdown</h3></div>
             <div class="table-wrapper">
@@ -114,29 +105,37 @@ Chart.register(...registerables);
                   </tr>
                 </thead>
                 <tbody>
-                  @for (cat of data()!.categoryBreakdown; track cat.category) {
+                  @for (cat of data()!.categoryBreakdown; track cat.category.id) {
                     <tr>
                       <td>
-                        <span class="badge" [ngClass]="getCatClass(cat.category)">
-                          {{ getCatLabel(cat.category) }}
+                        <span class="badge cat-chip"
+                          [style.background]="catBg(cat.category)"
+                          [style.color]="catFg(cat.category)">
+                          {{ catIcon(cat.category) }} {{ catLabel(cat.category) }}
                         </span>
                       </td>
                       <td><strong>{{ cat.total | currency:'INR':'symbol':'1.0-0' }}</strong></td>
                       <td>{{ cat.count }}</td>
                       <td>
                         <div class="pct-bar">
-                          <div class="pct-fill" [style.width.%]="cat.percentage"></div>
+                          <div class="pct-fill"
+                            [style.width.%]="cat.percentage"
+                            [style.background]="catFg(cat.category)"></div>
                           <span>{{ cat.percentage | number:'1.1-1' }}%</span>
                         </div>
                       </td>
                     </tr>
+                  }
+                  @if (data()!.categoryBreakdown.length === 0) {
+                    <tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-secondary)">
+                      No categorized spending this month yet.
+                    </td></tr>
                   }
                 </tbody>
               </table>
             </div>
           </div>
 
-          <!-- Recent Transactions -->
           <div class="card">
             <div class="card-header">
               <h3>Recent Transactions</h3>
@@ -145,8 +144,10 @@ Chart.register(...registerables);
             <div class="recent-list">
               @for (tx of data()!.recentTransactions.slice(0,8); track tx.id) {
                 <div class="recent-item">
-                  <div class="recent-icon" [ngClass]="getCatClass(tx.category)">
-                    {{ getCatEmoji(tx.category) }}
+                  <div class="recent-icon"
+                    [style.background]="catBg(tx.category)"
+                    [style.color]="catFg(tx.category)">
+                    {{ catIcon(tx.category) }}
                   </div>
                   <div class="recent-info">
                     <span class="recent-desc">{{ tx.merchantName || tx.description }}</span>
@@ -172,78 +173,39 @@ Chart.register(...registerables);
   `,
   styles: [`
     .page-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 24px;
-
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;
       h2 { font-size: 22px; }
       .page-sub { color: var(--text-secondary); font-size: 14px; margin-top: 2px; }
     }
-
     .loading-state {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      justify-content: center;
-      padding: 80px;
-      color: var(--text-secondary);
+      display: flex; align-items: center; gap: 12px;
+      justify-content: center; padding: 80px; color: var(--text-secondary);
     }
-
+    .cat-chip { display: inline-flex; align-items: center; gap: 4px; }
     .pct-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 120px;
-
+      display: flex; align-items: center; gap: 8px; min-width: 120px;
       .pct-fill {
-        height: 6px;
-        background: var(--primary);
-        border-radius: 3px;
-        flex: 1;
-        max-width: 80px;
-        opacity: 0.7;
+        height: 6px; background: var(--primary); border-radius: 3px;
+        flex: 1; max-width: 80px; opacity: 0.8;
       }
       span { font-size: 12px; color: var(--text-secondary); }
     }
-
-    .recent-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0;
-    }
-
+    .recent-list { display: flex; flex-direction: column; }
     .recent-item {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border);
-
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 0; border-bottom: 1px solid var(--border);
       &:last-child { border-bottom: none; }
     }
-
     .recent-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-      flex-shrink: 0;
+      width: 38px; height: 38px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; flex-shrink: 0;
     }
-
     .recent-info {
-      flex: 1;
-      overflow: hidden;
+      flex: 1; overflow: hidden;
       .recent-desc {
-        display: block;
-        font-size: 13px;
-        font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        display: block; font-size: 13px; font-weight: 500;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
       .recent-date { font-size: 12px; color: var(--text-muted); }
     }
@@ -273,8 +235,6 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit() {
-    // Charts are built after data arrives via effect workaround — see buildCharts()
-    // We call it from the timer after data loads
     const poll = setInterval(() => {
       if (this.data()) { clearInterval(poll); this.buildCharts(); }
     }, 100);
@@ -285,43 +245,51 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     this.lineChart?.destroy();
   }
 
+  catLabel(c: Category | null | undefined) { return categoryLabel(c); }
+  catIcon(c: Category | null | undefined) { return categoryIcon(c); }
+  catBg(c: Category | null | undefined) { return categoryColor(c) + '22'; }
+  catFg(c: Category | null | undefined) { return categoryColor(c); }
+
+  topCategory(): string {
+    const cats = this.data()?.categoryBreakdown;
+    if (!cats || cats.length === 0) return '—';
+    return categoryLabel(cats[0].category);
+  }
+
   private buildCharts() {
     const d = this.data();
     if (!d || !this.doughnutRef || !this.lineRef) return;
 
-    // --- Doughnut ---
     const cats = d.categoryBreakdown;
-    this.doughnutChart = new Chart(this.doughnutRef.nativeElement, {
-      type: 'doughnut',
-      data: {
-        labels: cats.map(c => CATEGORY_LABELS[c.category] ?? c.category),
-        datasets: [{
-          data: cats.map(c => Number(c.total)),
-          backgroundColor: CATEGORY_COLORS.slice(0, cats.length),
-          borderWidth: 2,
-          borderColor: '#fff',
-          hoverOffset: 8,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '65%',
-        plugins: {
-          legend: {
-            position: 'right',
-            labels: { font: { size: 12 }, padding: 10, boxWidth: 14 },
-          },
-          tooltip: {
-            callbacks: {
-              label: ctx => `  ₹${Number(ctx.parsed).toLocaleString('en-IN')} (${cats[ctx.dataIndex].percentage.toFixed(1)}%)`,
+    if (cats.length > 0) {
+      this.doughnutChart = new Chart(this.doughnutRef.nativeElement, {
+        type: 'doughnut',
+        data: {
+          labels: cats.map(c => categoryLabel(c.category)),
+          datasets: [{
+            data: cats.map(c => Number(c.total)),
+            backgroundColor: cats.map(c => categoryColor(c.category)),
+            borderWidth: 2,
+            borderColor: '#fff',
+            hoverOffset: 8,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '65%',
+          plugins: {
+            legend: { position: 'right', labels: { font: { size: 12 }, padding: 10, boxWidth: 14 } },
+            tooltip: {
+              callbacks: {
+                label: ctx => `  ₹${Number(ctx.parsed).toLocaleString('en-IN')} (${cats[ctx.dataIndex].percentage.toFixed(1)}%)`,
+              },
             },
           },
         },
-      },
-    });
+      });
+    }
 
-    // --- Line ---
     const months = d.monthlyTrend;
     this.lineChart = new Chart(this.lineRef.nativeElement, {
       type: 'line',
@@ -349,9 +317,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         plugins: {
           legend: { display: false },
           tooltip: {
-            callbacks: {
-              label: ctx => `  ₹${Number(ctx.parsed.y).toLocaleString('en-IN')}`,
-            },
+            callbacks: { label: ctx => `  ₹${Number(ctx.parsed.y).toLocaleString('en-IN')}` },
           },
         },
         scales: {
@@ -366,31 +332,5 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         },
       },
     });
-  }
-
-  topCategory(): string {
-    const cats = this.data()?.categoryBreakdown;
-    if (!cats || cats.length === 0) return '—';
-    return CATEGORY_LABELS[cats[0].category] ?? cats[0].category;
-  }
-
-  getCatLabel(cat: string) { return CATEGORY_LABELS[cat] ?? cat; }
-
-  getCatClass(cat: string): string {
-    const map: Record<string, string> = {
-      FOOD_AND_DINING: 'cat-food', TRANSPORT: 'cat-transport', SHOPPING: 'cat-shopping',
-      UTILITIES: 'cat-utilities', HEALTH: 'cat-health', ENTERTAINMENT: 'cat-entertainment',
-      TRAVEL: 'cat-travel', EDUCATION: 'cat-education', GROCERIES: 'cat-groceries', OTHER: 'cat-other',
-    };
-    return map[cat] ?? 'cat-other';
-  }
-
-  getCatEmoji(cat: string): string {
-    const map: Record<string, string> = {
-      FOOD_AND_DINING: '🍽️', TRANSPORT: '🚗', SHOPPING: '🛍️',
-      UTILITIES: '💡', HEALTH: '💊', ENTERTAINMENT: '🎭',
-      TRAVEL: '✈️', EDUCATION: '📚', GROCERIES: '🛒', OTHER: '📦',
-    };
-    return map[cat] ?? '📦';
   }
 }

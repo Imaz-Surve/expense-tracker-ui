@@ -45,6 +45,12 @@ import { AuthService } from './services/auth.service';
                 <span>Statements</span>
               </a>
             </li>
+            <li>
+              <a routerLink="/categories" routerLinkActive="active">
+                <span class="nav-icon">🏷️</span>
+                <span>Categories</span>
+              </a>
+            </li>
           </ul>
 
           <div class="sidebar-footer">
